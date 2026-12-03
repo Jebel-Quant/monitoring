@@ -13,8 +13,13 @@ scrape_configs:
     # host.docker.internal: the collector ran on your machine because it reads
     # your working copies and a per-repo bind mount could not name a checkout
     # at an arbitrary path. One whole-home mount can, so it moved back in.
+    #
+    # 127.0.0.1, not localhost: the collector listens on IPv4 only, and inside
+    # the image localhost resolves to ::1 first. Prometheus then gets a refused
+    # connection on every scrape, the target sits at up=0, and the board shows
+    # No Data while the collector itself is perfectly healthy.
     static_configs:
-      - targets: ["localhost:9109"]
+      - targets: ["127.0.0.1:9109"]
     relabel_configs:
       # There is exactly one collector, so `instance` carries no information -
       # only where the process happened to be running. Left alone it is the
