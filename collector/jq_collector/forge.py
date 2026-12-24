@@ -57,7 +57,7 @@ def ts(value: str | None) -> float:
     One function for both forges. GitLab writes ``2026-08-31T06:05:36.000Z``
     where GitHub has no milliseconds; both parse as they stand, because 3.11
     taught ``fromisoformat`` the whole of ISO 8601, trailing ``Z`` included, and
-    3.11 is this package's floor.
+    this package needs 3.12 or later.
 
     >>> ts("1970-01-01T00:01:00+00:00")
     60.0

@@ -19,13 +19,10 @@ uv run --frozen ruff check jq_collector tests         # Lint
 uv run --frozen ruff format --check jq_collector tests  # Format
 uv run --frozen mypy                                   # Types - scope lives in [tool.mypy]
 uv run --frozen python -m pytest --cov=jq_collector    # Tests, doctests included
-uv run --frozen --python 3.11 python -m pytest         # The requires-python floor
 ```
 
 The test run fails below 100% coverage of `jq_collector` on its own -
 `fail_under` sits in `[tool.coverage.report]`, so there is no flag to forget.
-The 3.11 run rebuilds `.venv` on that interpreter; the next plain `uv run`
-rebuilds it on 3.12 again, so run the two one after the other, not side by side.
 
 From the repository root:
 

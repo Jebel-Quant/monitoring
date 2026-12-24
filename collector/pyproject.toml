@@ -2,7 +2,7 @@
 name = "jq-collector"
 version = "0.1.0"
 description = "Prometheus exporter for the state of the Jebel-Quant repo fleet"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "prometheus-client>=0.20",
     "httpx>=0.27",
@@ -62,7 +62,7 @@ ignore-nested-functions = true
 # dict[str, Any] - the forge decides their shape, so Any is the honest type
 # there rather than a gap. CI's Types step reads this, so it enforces it too.
 files = ["jq_collector"]
-python_version = "3.11"
+python_version = "3.12"
 strict = true
 
 [tool.ruff]
