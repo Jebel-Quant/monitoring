@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import logging
 import os
-import subprocess  # nosec B404 - only ever runs git, argv-only; see _git
+import subprocess  # nosec B404 - only ever runs git, argv-only; see run_git
 import time
 from typing import TypedDict
 
@@ -46,7 +46,7 @@ log = logging.getLogger(__name__)
 _TIMEOUT = 20
 
 
-def _git(path: str, *args: str) -> str | None:
+def run_git(path: str, *args: str) -> str | None:
     """Run a read-only git command, returning None if it fails."""
     # A fixed argv with no shell, so path and args reach git as arguments and
     # never as a command line; `git` is resolved on PATH on purpose, since the
@@ -71,16 +71,16 @@ def origin_full_name(path: str) -> str | None:
     """The ``namespace/name`` this clone points at, or None without an origin.
 
     A thin wrapper over `origin.parse` so the scan keeps using this module's
-    logging `_git`; the URL grammar itself lives in one place now.
+    logging `run_git`; the URL grammar itself lives in one place now.
     """
-    url = _git(path, "remote", "get-url", "origin")
+    url = run_git(path, "remote", "get-url", "origin")
     if not url:
         return None
     parsed = origin.parse(url)
     return parsed.full_name if parsed else None
 
 
-def _template_ref(path: str, pointer: str) -> str:
+def template_ref(path: str, pointer: str) -> str:
     """The ref pinned in the repo's template pointer, if it is managed."""
     full = os.path.join(path, pointer)
     if not os.path.isfile(full):
@@ -95,15 +95,15 @@ def _template_ref(path: str, pointer: str) -> str:
     return str(ref).strip() if ref else ""
 
 
-def _git_dir(path: str) -> str:
+def find_git_dir(path: str) -> str:
     """The clone's git directory, absolute. Empty when git will not say."""
-    git_dir = _git(path, "rev-parse", "--git-dir")
+    git_dir = run_git(path, "rev-parse", "--git-dir")
     if not git_dir:
         return ""
     return git_dir if os.path.isabs(git_dir) else os.path.join(path, git_dir)
 
 
-def _fetch_age(git_dir: str) -> float | None:
+def fetch_age(git_dir: str) -> float | None:
     """Seconds since the last fetch, from FETCH_HEAD's mtime."""
     if not git_dir:
         return None
@@ -113,7 +113,7 @@ def _fetch_age(git_dir: str) -> float | None:
         return None
 
 
-def _tags_mtime(git_dir: str) -> float:
+def tags_mtime(git_dir: str) -> float:
     """Newest mtime across the two places a tag can live.
 
     Tagging the current commit moves neither HEAD nor the working copy, so
@@ -182,7 +182,7 @@ def _is_test(rel: str) -> bool:
     return base.startswith("test_") or "_test." in base or ".test." in base
 
 
-def _line_counts(path: str) -> tuple[int, int]:
+def line_counts(path: str) -> tuple[int, int]:
     """Lines of source in the working copy, as ``(code, tests)``.
 
     Read off the files on disk rather than out of a commit, so uncommitted work
@@ -190,7 +190,7 @@ def _line_counts(path: str) -> tuple[int, int]:
     tracked files are considered, which is what keeps a stray virtualenv or a
     build directory from dwarfing the repo it sits in.
     """
-    listing = _git(path, "ls-files", "-z")
+    listing = run_git(path, "ls-files", "-z")
     if listing is None:
         return 0, 0
 
@@ -223,9 +223,9 @@ def _commit_counts(path: str, ref: str) -> tuple[int, int | None, str]:
     is not here yet. Read the release counter next to the fetch age, the same
     way ahead/behind are read.
     """
-    recent = _git(path, "rev-list", "--count", "--since=30.days", ref)
-    tag = _git(path, "describe", "--tags", "--abbrev=0", ref) or ""
-    since = _git(path, "rev-list", "--count", f"{tag}..{ref}") if tag else None
+    recent = run_git(path, "rev-list", "--count", "--since=30.days", ref)
+    tag = run_git(path, "describe", "--tags", "--abbrev=0", ref) or ""
+    since = run_git(path, "rev-list", "--count", f"{tag}..{ref}") if tag else None
     return (
         int(recent) if recent and recent.isdigit() else 0,
         int(since) if since and since.isdigit() else None,
@@ -233,9 +233,9 @@ def _commit_counts(path: str, ref: str) -> tuple[int, int | None, str]:
     )
 
 
-def _ahead_behind(path: str) -> tuple[int | None, int | None]:
+def ahead_behind(path: str) -> tuple[int | None, int | None]:
     """``(ahead, behind)`` against the branch's upstream, or ``(None, None)`` with no upstream."""
-    counts = _git(path, "rev-list", "--left-right", "--count", "@{upstream}...HEAD")
+    counts = run_git(path, "rev-list", "--left-right", "--count", "@{upstream}...HEAD")
     if not counts:
         return None, None
     parts = counts.split()
@@ -249,7 +249,7 @@ def _ahead_behind(path: str) -> tuple[int | None, int | None]:
 
 def _status_counts(path: str) -> tuple[int, int]:
     """Modified and untracked file counts, from one ``git status``."""
-    status = _git(path, "status", "--porcelain=v1") or ""
+    status = run_git(path, "status", "--porcelain=v1") or ""
     lines = [line for line in status.splitlines() if line.strip()]
     untracked = sum(1 for line in lines if line.startswith("??"))
     return len(lines) - untracked, untracked
@@ -258,7 +258,7 @@ def _status_counts(path: str) -> tuple[int, int]:
 def _head(path: str) -> tuple[float, str]:
     """HEAD's commit time and sha - one call for both, the sha being what the
     fingerprint needs. ``(0.0, "")`` where there is no commit to read."""
-    head = (_git(path, "log", "-1", "--format=%ct %H") or "").split()
+    head = (run_git(path, "log", "-1", "--format=%ct %H") or "").split()
     last_commit = head[0] if head else ""
     head_sha = head[1] if len(head) > 1 else ""
     return (float(last_commit) if last_commit.isdigit() else 0.0), head_sha
@@ -270,7 +270,7 @@ def _branch_name(path: str, head_sha: str) -> str:
     A detached HEAD reports "HEAD"; naming the commit instead gives the
     dashboard something actionable.
     """
-    branch = _git(path, "rev-parse", "--abbrev-ref", "HEAD") or ""
+    branch = run_git(path, "rev-parse", "--abbrev-ref", "HEAD") or ""
     if branch == "HEAD":
         return f"detached@{head_sha[:7]}" if head_sha else "detached@unknown"
     return branch
@@ -278,7 +278,7 @@ def _branch_name(path: str, head_sha: str) -> str:
 
 def _stash_count(path: str) -> int:
     """How many stash entries the clone holds."""
-    stashes = _git(path, "stash", "list") or ""
+    stashes = run_git(path, "stash", "list") or ""
     return len([s for s in stashes.splitlines() if s.strip()])
 
 
@@ -300,13 +300,13 @@ def scan_repo(
     at all, because it is the *upstream* that moved.
     """
     dirty, untracked = _status_counts(path)
-    ahead, behind = _ahead_behind(path)
+    ahead, behind = ahead_behind(path)
     last_commit, head_sha = _head(path)
     branch = _branch_name(path, head_sha)
 
-    git_dir = _git_dir(path)
-    branch_sha = _git(path, "rev-parse", "--verify", "--quiet", default_branch) or ""
-    fingerprint = _fingerprint(head_sha, branch_sha, dirty, untracked, _tags_mtime(git_dir))
+    git_dir = find_git_dir(path)
+    branch_sha = run_git(path, "rev-parse", "--verify", "--quiet", default_branch) or ""
+    fingerprint = _fingerprint(head_sha, branch_sha, dirty, untracked, tags_mtime(git_dir))
 
     measured = _measurements(path, branch_sha or "HEAD", cfg, fingerprint, previous)
 
@@ -321,10 +321,10 @@ def scan_repo(
         behind=behind,
         stashes=_stash_count(path),
         last_commit_at=last_commit,
-        fetch_age=_fetch_age(git_dir),
+        fetch_age=fetch_age(git_dir),
         head_sha=head_sha,
         default_branch_sha=branch_sha,
-        rhiza_ref=_template_ref(path, cfg.template_pointer),
+        rhiza_ref=template_ref(path, cfg.template_pointer),
         **measured,
     )
 
@@ -370,7 +370,7 @@ def _measurements(
             "measured_at": previous.measured_at,
         }
 
-    code, tests = _line_counts(path)
+    code, tests = line_counts(path)
     recent, since_release, tag = _commit_counts(path, ref)
     return {
         "code_lines": code,
