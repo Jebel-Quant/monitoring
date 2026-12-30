@@ -126,7 +126,7 @@ def read(path: str) -> Origin | None:
     clones are somebody's live working copies and a monitor has no business
     taking a lock in one.
     """
-    # Fixed argv, no shell, git from PATH - the same reasoning as localgit._git.
+    # Fixed argv, no shell, git from PATH - the same reasoning as localgit.run_git.
     try:
         result = subprocess.run(  # nosec B603 B607
             ["git", "--no-optional-locks", "-C", path, "remote", "get-url", "origin"],

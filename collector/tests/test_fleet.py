@@ -265,7 +265,7 @@ def test_a_quiet_repo_is_not_measured_again(tmp_path, monkeypatch):
     def explode(*_args):
         raise AssertionError("measured a repo that had not moved")
 
-    monkeypatch.setattr(localgit, "_line_counts", explode)
+    monkeypatch.setattr(localgit, "line_counts", explode)
     monkeypatch.setattr(localgit, "_commit_counts", explode)
 
     second = localgit.scan(cfg, {}, previous=first)

@@ -19,17 +19,17 @@ from test_fleet import config, make_checkout
 from jq_collector import localgit
 from jq_collector.config import Config
 from jq_collector.localgit import (
-    _ahead_behind,
-    _fetch_age,
-    _git,
-    _git_dir,
-    _line_counts,
-    _tags_mtime,
-    _template_ref,
+    ahead_behind,
+    fetch_age,
+    find_git_dir,
+    line_counts,
     origin_full_name,
+    run_git,
+    tags_mtime,
+    template_ref,
 )
 
-# -- _git: the wrapper every other call goes through ------------------------
+# -- run_git: the wrapper every other call goes through ------------------------
 
 
 def test_a_git_binary_that_cannot_be_run_is_a_none_not_a_crash(monkeypatch, caplog):
@@ -40,7 +40,7 @@ def test_a_git_binary_that_cannot_be_run_is_a_none_not_a_crash(monkeypatch, capl
 
     monkeypatch.setattr(subprocess, "run", explode)
 
-    assert _git("/anywhere", "status") is None
+    assert run_git("/anywhere", "status") is None
     assert "failed" in caplog.text
 
 
@@ -52,13 +52,13 @@ def test_a_git_call_that_times_out_is_a_none_not_a_crash(monkeypatch, caplog):
 
     monkeypatch.setattr(subprocess, "run", stall)
 
-    assert _git("/anywhere", "status") is None
+    assert run_git("/anywhere", "status") is None
     assert "failed" in caplog.text
 
 
 def test_a_nonzero_exit_is_a_none(tmp_path):
     """`rev-parse` against a directory that is not a repo at all."""
-    assert _git(str(tmp_path), "rev-parse", "HEAD") is None
+    assert run_git(str(tmp_path), "rev-parse", "HEAD") is None
 
 
 # -- origin_full_name: reading a real checkout's remote ----------------------
@@ -112,7 +112,7 @@ def test_a_malformed_pointer_is_data_not_a_crash(tmp_path, caplog):
     pointer.parent.mkdir()
     pointer.write_text("ref: [unclosed\n")
 
-    assert _template_ref(str(tmp_path), ".rhiza/template.yml") == ""
+    assert template_ref(str(tmp_path), ".rhiza/template.yml") == ""
     assert "could not parse" in caplog.text
 
 
@@ -126,11 +126,11 @@ def test_a_pointer_without_a_usable_ref_yields_no_ref(tmp_path, body):
     pointer.parent.mkdir()
     pointer.write_text(body)
 
-    assert _template_ref(str(tmp_path), ".rhiza/template.yml") == ""
+    assert template_ref(str(tmp_path), ".rhiza/template.yml") == ""
 
 
 def test_no_pointer_at_all_means_unmanaged(tmp_path):
-    assert _template_ref(str(tmp_path), ".rhiza/template.yml") == ""
+    assert template_ref(str(tmp_path), ".rhiza/template.yml") == ""
 
 
 # -- git dir, fetch age, tag mtimes -----------------------------------------
@@ -139,14 +139,14 @@ def test_no_pointer_at_all_means_unmanaged(tmp_path):
 def test_the_git_dir_is_absolute_even_when_git_reports_it_relative(tmp_path):
     path = make_checkout(tmp_path, "o", "r")
 
-    git_dir = _git_dir(str(path))
+    git_dir = find_git_dir(str(path))
 
     assert os.path.isabs(git_dir)
     assert pathlib.Path(git_dir).is_dir()
 
 
 def test_a_directory_that_is_not_a_repo_has_no_git_dir(tmp_path):
-    assert _git_dir(str(tmp_path)) == ""
+    assert find_git_dir(str(tmp_path)) == ""
 
 
 def test_a_clone_that_has_never_fetched_has_no_fetch_age(tmp_path):
@@ -154,37 +154,37 @@ def test_a_clone_that_has_never_fetched_has_no_fetch_age(tmp_path):
     that is 'never', which the board must not render as 'just now'."""
     path = make_checkout(tmp_path, "o", "r")
 
-    assert _fetch_age(_git_dir(str(path))) is None
+    assert fetch_age(find_git_dir(str(path))) is None
 
 
 def test_fetch_age_is_none_without_a_git_dir():
-    assert _fetch_age("") is None
+    assert fetch_age("") is None
 
 
 def test_fetch_age_is_read_from_fetch_head(tmp_path):
     path = make_checkout(tmp_path, "o", "r")
-    git_dir = _git_dir(str(path))
+    git_dir = find_git_dir(str(path))
     (pathlib.Path(git_dir) / "FETCH_HEAD").write_text("")
 
-    age = _fetch_age(git_dir)
+    age = fetch_age(git_dir)
 
     assert age is not None and age >= 0.0
 
 
 def test_tags_mtime_is_zero_without_a_git_dir():
-    assert _tags_mtime("") == 0.0
+    assert tags_mtime("") == 0.0
 
 
 def test_tags_mtime_is_zero_when_neither_place_exists(tmp_path):
     """No packed-refs and no refs/tags directory: nothing has ever been tagged."""
-    assert _tags_mtime(str(tmp_path)) == 0.0
+    assert tags_mtime(str(tmp_path)) == 0.0
 
 
 # -- line counting ----------------------------------------------------------
 
 
 def test_line_counts_are_zero_when_git_cannot_list_files(tmp_path):
-    assert _line_counts(str(tmp_path)) == (0, 0)
+    assert line_counts(str(tmp_path)) == (0, 0)
 
 
 def test_a_tracked_file_that_is_not_on_disk_is_skipped(tmp_path):
@@ -197,7 +197,7 @@ def test_a_tracked_file_that_is_not_on_disk_is_skipped(tmp_path):
     subprocess.run(["git", "-C", str(path), "commit", "-qm", "two files"], check=True)
     (path / "gone.py").unlink()
 
-    assert _line_counts(str(path)) == (2, 0)
+    assert line_counts(str(path)) == (2, 0)
 
 
 def test_a_broken_symlink_is_skipped(tmp_path):
@@ -207,7 +207,7 @@ def test_a_broken_symlink_is_skipped(tmp_path):
     subprocess.run(["git", "-C", str(path), "add", "-A"], check=True)
     subprocess.run(["git", "-C", str(path), "commit", "-qm", "symlink"], check=True)
 
-    assert _line_counts(str(path)) == (1, 0)
+    assert line_counts(str(path)) == (1, 0)
 
 
 # -- ahead/behind -----------------------------------------------------------
@@ -218,7 +218,7 @@ def test_a_branch_with_no_upstream_reports_neither_ahead_nor_behind(tmp_path):
     different facts and the board labels them differently."""
     path = make_checkout(tmp_path, "o", "r")
 
-    assert _ahead_behind(str(path)) == (None, None)
+    assert ahead_behind(str(path)) == (None, None)
 
 
 def test_ahead_and_behind_are_read_from_the_upstream(tmp_path):
@@ -235,7 +235,7 @@ def test_ahead_and_behind_are_read_from_the_upstream(tmp_path):
     subprocess.run(["git", "-C", str(clone), "add", "-A"], check=True)
     subprocess.run(["git", "-C", str(clone), "commit", "-qm", "ahead by one"], check=True)
 
-    assert _ahead_behind(str(clone)) == (1, 0)
+    assert ahead_behind(str(clone)) == (1, 0)
 
 
 @pytest.mark.parametrize(
@@ -243,9 +243,9 @@ def test_ahead_and_behind_are_read_from_the_upstream(tmp_path):
 )
 def test_an_unparseable_rev_list_count_is_unknown(monkeypatch, output):
     """The two counts come from one string; anything else is not an answer."""
-    monkeypatch.setattr(localgit, "_git", lambda *_args: output)
+    monkeypatch.setattr(localgit, "run_git", lambda *_args: output)
 
-    assert _ahead_behind("/anywhere") == (None, None)
+    assert ahead_behind("/anywhere") == (None, None)
 
 
 # -- detached HEAD ----------------------------------------------------------
